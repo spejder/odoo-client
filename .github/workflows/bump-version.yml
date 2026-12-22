@@ -1,5 +1,5 @@
 ---
-name: Bump version
+name: Release
 
 on:
   push:
@@ -11,13 +11,30 @@ permissions:
   contents: write
 
 jobs:
-  bump-version:
+  release:
+    name: Tag and publish
     runs-on: ubuntu-24.04
+    # One release at a time, so the next job sees the tag of the one before.
+    concurrency:
+      group: release
+      queue: max
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: '0'
+      - name: Look for a newer release
+        id: newer
+        # The run of a newer commit can start first, and a person can run an old
+        # one again. The older commit must not become the latest version.
+        # A tag on the commit itself is fine, because a failed release leaves one.
+        run: |
+          tags=$(git tag --list 'v*' --contains HEAD | grep -vxF -f <(git tag --points-at HEAD) || true)
+          if [ -n "$tags" ]; then
+            echo "::notice::Skipping the release, because a newer version has this commit."
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Bump version and push tag
+        if: steps.newer.outputs.found != 'true'
         uses: anothrNick/github-tag-action@1.75.0
         id: version
         env:
